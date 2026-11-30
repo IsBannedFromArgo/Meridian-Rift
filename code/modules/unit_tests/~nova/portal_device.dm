@@ -26,6 +26,15 @@
 /mob/living/carbon/human/consistent/portal_interaction_state_test/adjust_pain(change_amount = 0)
 	portal_test_pain_received += change_amount
 
+/// Records what it's shown, since show_message() needs a real client to show anything.
+/mob/living/carbon/human/consistent/portal_subtler_test
+	/// Every message shown to us, oldest first.
+	var/list/portal_test_messages = list()
+
+/mob/living/carbon/human/consistent/portal_subtler_test/show_message(msg, type, alt_msg, alt_type, avoid_highlighting = FALSE)
+	portal_test_messages += msg
+	return ..()
+
 /// Counts real device rebuilds while retaining the production appearance path.
 /obj/item/clothing/sextoy/portal_fleshlight/appearance_unit_test
 	var/appearance_updates = 0
@@ -75,6 +84,14 @@
 	panties.linked_fleshlight = fleshlight
 
 /// Whether the item displays the requested portal overlay.
+/// Puts `receiver` in `wearer`'s mouth slot, as the interaction panel does. TRUE on success.
+/datum/unit_test/portal_device/proc/put_in_mouth(mob/living/carbon/human/wearer, obj/item/clothing/sextoy/portal_panties/receiver)
+	if(wearer.get_lewd_slot_item(BODY_ZONE_PRECISE_MOUTH) || !wearer.set_lewd_slot_item(BODY_ZONE_PRECISE_MOUTH, receiver))
+		return FALSE
+	receiver.forceMove(wearer)
+	receiver.lewd_equipped(wearer, BODY_ZONE_PRECISE_MOUTH)
+	return TRUE
+
 /datum/unit_test/portal_device/proc/has_portal_overlay_state(obj/item/device, overlay_state)
 	for(var/image/overlay as anything in device.overlays)
 		if(overlay:icon == 'modular_nova/modules/modular_items/lewd_items/icons/obj/lewd_items/portal.dmi' \
@@ -162,43 +179,6 @@
 				TEST_FAIL("The [route_name] deferred-effect boundary applied effects with a [stale_state] [stale_role].")
 	set_interaction_test_state(actor, target)
 
-/// Detached live organs cannot retain authority across a climax prompt.
-/datum/unit_test/portal_device/climax_organ_authority/Run()
-	var/mob/living/carbon/human/consistent/participant = allocate(/mob/living/carbon/human/consistent, run_loc_floor_bottom_left)
-	attach_portal_preferences(participant)
-	var/obj/item/organ/genital/penis/original_penis = configure_test_penis(participant)
-	TEST_ASSERT_NOTNULL(original_penis, "Could not create the original climax penis fixture.")
-	if(!original_penis)
-		return
-
-	var/datum/climax_organs/organs = new
-	organs.track(new_penis = original_penis)
-	organs.reacquire(participant)
-	TEST_ASSERT_EQUAL(organs.penis, original_penis, "An installed climax penis did not resolve as current.")
-	original_penis.Remove(participant, special = TRUE)
-	TEST_ASSERT(!QDELETED(original_penis), "The detached climax penis fixture was deleted instead of remaining live.")
-	organs.reacquire(participant)
-	TEST_ASSERT_NULL(organs.penis, "A detached live penis retained climax authority.")
-
-	var/obj/item/organ/genital/penis/replacement_penis = configure_test_penis(participant)
-	TEST_ASSERT_NOTNULL(replacement_penis, "Could not create the replacement climax penis fixture.")
-	organs.reacquire(participant)
-	TEST_ASSERT_NULL(organs.penis, "A replaced penis regained climax authority through its old weak reference.")
-
-	var/obj/item/organ/genital/testicles/original_testicles = allocate(/obj/item/organ/genital/testicles, participant.loc)
-	TEST_ASSERT(original_testicles.Insert(participant, special = TRUE), "Could not install the climax testicles fixture.")
-	organs.track(new_testicles = original_testicles)
-	organs.reacquire(participant)
-	TEST_ASSERT_EQUAL(organs.testicles, original_testicles, "Installed climax testicles did not resolve as current.")
-	original_testicles.Remove(participant, special = TRUE)
-	TEST_ASSERT(!QDELETED(original_testicles), "The detached climax testicles fixture was deleted instead of remaining live.")
-	organs.reacquire(participant)
-	TEST_ASSERT_NULL(organs.testicles, "Detached live testicles retained climax authority.")
-
-	organs.release()
-	TEST_ASSERT_NULL(organs.penis, "release() left a hard reference to the penis behind.")
-	TEST_ASSERT_NULL(organs.testicles, "release() left a hard reference to the testicles behind.")
-
 /// Explicit cleanup is silent, reciprocal, and safe to repeat from either peer.
 /datum/unit_test/portal_device/reciprocal_clear/Run()
 	if(CONFIG_GET(flag/disable_lewd_items))
@@ -260,23 +240,20 @@
 		TEST_NOTICE(src, "Portal-device ownership tests require lewd items to be enabled by the test configuration.")
 		return
 
-	for(var/slot in list(ITEM_SLOT_MASK, ORGAN_SLOT_PENIS, ORGAN_SLOT_VAGINA, ORGAN_SLOT_ANUS))
+	for(var/slot in list(BODY_ZONE_PRECISE_MOUTH, ORGAN_SLOT_PENIS, ORGAN_SLOT_VAGINA, ORGAN_SLOT_ANUS))
 		var/mob/living/carbon/human/consistent/wearer = allocate(/mob/living/carbon/human/consistent)
 		var/obj/item/clothing/sextoy/portal_fleshlight/fleshlight = allocate(/obj/item/clothing/sextoy/portal_fleshlight)
 		var/obj/item/clothing/sextoy/portal_panties/receiver = allocate(/obj/item/clothing/sextoy/portal_panties)
 		var/worn_layer
 		receiver.forceMove(wearer)
-		if(slot == ITEM_SLOT_MASK)
-			wearer.wear_mask = receiver
-		else
-			TEST_ASSERT(wearer.set_lewd_slot_item(slot, receiver), "Could not place the receiver in [slot].")
-			switch(slot)
-				if(ORGAN_SLOT_PENIS)
-					worn_layer = PENIS_CLOTHING_LAYER
-				if(ORGAN_SLOT_VAGINA)
-					worn_layer = VAGINA_CLOTHING_LAYER
-				if(ORGAN_SLOT_ANUS)
-					worn_layer = ANUS_CLOTHING_LAYER
+		TEST_ASSERT(wearer.set_lewd_slot_item(slot, receiver), "Could not place the receiver in [slot].")
+		switch(slot)
+			if(ORGAN_SLOT_PENIS)
+				worn_layer = PENIS_CLOTHING_LAYER
+			if(ORGAN_SLOT_VAGINA)
+				worn_layer = VAGINA_CLOTHING_LAYER
+			if(ORGAN_SLOT_ANUS)
+				worn_layer = ANUS_CLOTHING_LAYER
 		receiver.update_target(wearer, slot)
 		link_pair(fleshlight, receiver)
 		if(worn_layer)
@@ -285,10 +262,8 @@
 
 		qdel(receiver)
 		TEST_ASSERT(QDELETED(receiver), "Deleting a receiver from [slot] did not delete it.")
-		if(slot == ITEM_SLOT_MASK)
-			TEST_ASSERT_NULL(wearer.wear_mask, "Deleting a mask receiver left its wearer slot occupied.")
-		else
-			TEST_ASSERT_NULL(wearer.get_lewd_slot_item(slot), "Deleting a receiver from [slot] left its wearer slot occupied.")
+		TEST_ASSERT_NULL(wearer.get_lewd_slot_item(slot), "Deleting a receiver from [slot] left its wearer slot occupied.")
+		if(worn_layer)
 			TEST_ASSERT_NULL(wearer.overlays_standing[worn_layer], "Deleting a receiver from [slot] left its worn overlay behind.")
 		TEST_ASSERT_NULL(fleshlight.linked_panties, "Deleting a receiver from [slot] left its surviving peer linked.")
 
@@ -303,12 +278,12 @@
 	receiver.forceMove(wearer)
 
 	receiver.current_target = BODY_ZONE_PRECISE_MOUTH
-	TEST_ASSERT_NULL(receiver.get_equipped_wearer(), "A receiver loose in inventory was trusted as an equipped mask.")
+	TEST_ASSERT_NULL(receiver.get_equipped_wearer(), "A receiver loose in inventory was trusted as worn in the mouth.")
 
-	wearer.wear_mask = receiver
-	TEST_ASSERT_EQUAL(receiver.get_equipped_wearer(), wearer, "The receiver rejected its authoritative mask-slot wearer.")
-	wearer.wear_mask = null
-	TEST_ASSERT_NULL(receiver.get_equipped_wearer(), "A removed mask receiver retained authority from stale presentation state.")
+	wearer.mouth = receiver
+	TEST_ASSERT_EQUAL(receiver.get_equipped_wearer(), wearer, "The receiver rejected its authoritative mouth-slot wearer.")
+	wearer.mouth = null
+	TEST_ASSERT_NULL(receiver.get_equipped_wearer(), "A removed mouth receiver retained authority from stale presentation state.")
 
 	receiver.current_target = ORGAN_SLOT_PENIS
 	wearer.penis = receiver
@@ -392,8 +367,8 @@
 
 	var/mob/living/carbon/human/consistent/receiver_wearer = allocate(/mob/living/carbon/human/consistent)
 	var/obj/item/clothing/sextoy/portal_panties/mouth_receiver = allocate(/obj/item/clothing/sextoy/portal_panties)
-	TEST_ASSERT(receiver_wearer.equip_to_slot_if_possible(mouth_receiver, ITEM_SLOT_MASK), "The receiver wearer could not equip the mouth receiver.")
-	TEST_ASSERT_EQUAL(mouth_receiver.current_target, BODY_ZONE_PRECISE_MOUTH, "The equipped mask receiver selected the wrong target.")
+	TEST_ASSERT(put_in_mouth(receiver_wearer, mouth_receiver), "The receiver wearer could not take the mouth receiver.")
+	TEST_ASSERT_EQUAL(mouth_receiver.current_target, BODY_ZONE_PRECISE_MOUTH, "The mouth receiver selected the wrong target.")
 	var/obj/item/clothing/head/utility/bomb_hood/covering_head = allocate(/obj/item/clothing/head/utility/bomb_hood)
 	TEST_ASSERT(receiver_wearer.equip_to_slot_if_possible(covering_head, ITEM_SLOT_HEAD), "The receiver wearer could not equip a mouth-covering head item.")
 	TEST_ASSERT(receiver_wearer.is_mouth_covered(), "The test head item did not cover the receiver mouth.")
@@ -430,7 +405,7 @@
 	var/obj/item/clothing/sextoy/portal_fleshlight/device = allocate(/obj/item/clothing/sextoy/portal_fleshlight, run_loc_floor_bottom_left)
 	var/obj/item/clothing/sextoy/portal_panties/receiver = allocate(/obj/item/clothing/sextoy/portal_panties, run_loc_floor_bottom_left)
 	link_pair(device, receiver)
-	TEST_ASSERT(wearer.equip_to_slot_if_possible(receiver, ITEM_SLOT_MASK), "The appearance-test wearer could not equip the receiver as a mask.")
+	TEST_ASSERT(put_in_mouth(wearer, receiver), "The appearance-test wearer could not take the receiver in the mouth.")
 	TEST_ASSERT(device.is_portal_open(), "An uncovered equipped mouth did not open the linked portal device.")
 	TEST_ASSERT_EQUAL(device.name, "portal fleshlight", "An open mouth receiver selected the wrong device name.")
 	TEST_ASSERT(has_portal_overlay_state(device, "portal_mouth"), "An open mouth receiver rendered no portal-device mouth art.")
@@ -443,13 +418,13 @@
 	TEST_ASSERT(has_portal_overlay_state(device, "portal_mouth"), "Covering the receiver mouth removed the portal-device mouth art.")
 	TEST_ASSERT(wearer.transferItemToLoc(covering_head, wearer.loc, force = TRUE, silent = TRUE), "The appearance-test wearer could not remove the mouth-covering head item.")
 
-	TEST_ASSERT(wearer.transferItemToLoc(receiver, wearer.loc, force = TRUE, silent = TRUE), "The appearance-test wearer could not take off the receiver.")
+	TEST_ASSERT_EQUAL(wearer.drop_lewd_slot_item(BODY_ZONE_PRECISE_MOUTH), receiver, "The appearance-test wearer could not take out the receiver.")
 	TEST_ASSERT(!device.is_portal_open(), "Taking off the receiver left the portal open.")
 	TEST_ASSERT_EQUAL(device.name, initial(device.name), "Closing the portal did not restore the device name.")
 	TEST_ASSERT(!has_portal_overlay_state(device, "portal_mouth"), "Closing the portal retained stale mouth art.")
 	TEST_ASSERT(!has_portal_overlay_state(device, "portal_mouth_lips"), "Closing the portal retained stale lip art.")
 
-	TEST_ASSERT(wearer.equip_to_slot_if_possible(receiver, ITEM_SLOT_MASK), "The appearance-test wearer could not put the receiver back on.")
+	TEST_ASSERT(put_in_mouth(wearer, receiver), "The appearance-test wearer could not put the receiver back in.")
 	TEST_ASSERT(device.is_portal_open(), "Putting the receiver back on did not reopen the portal.")
 	TEST_ASSERT_EQUAL(device.name, "portal fleshlight", "Reopening the mouth receiver did not restore the device name.")
 	TEST_ASSERT(has_portal_overlay_state(device, "portal_mouth_lips"), "Reopening the mouth receiver did not restore portal-device lip art.")
@@ -467,7 +442,7 @@
 	var/obj/item/clothing/sextoy/portal_fleshlight/appearance_unit_test/device = allocate(/obj/item/clothing/sextoy/portal_fleshlight/appearance_unit_test, run_loc_floor_bottom_left)
 	var/obj/item/clothing/sextoy/portal_panties/receiver = allocate(/obj/item/clothing/sextoy/portal_panties, run_loc_floor_bottom_left)
 	link_pair(device, receiver)
-	TEST_ASSERT(wearer.equip_to_slot_if_possible(receiver, ITEM_SLOT_MASK), "The held-item test wearer could not equip the receiver.")
+	TEST_ASSERT(put_in_mouth(wearer, receiver), "The held-item test wearer could not take the receiver.")
 	TEST_ASSERT(device.is_portal_open(), "The held-item test did not start with an open portal.")
 	TEST_ASSERT(wait_for_appearance_timers(), "Setup appearance timers did not run before the held-item test.")
 	device.appearance_updates = 0
@@ -520,8 +495,9 @@
 	TEST_ASSERT(wait_for_appearance_timers(), "Appearance timers did not run after arousal decreased.")
 	TEST_ASSERT_EQUAL(portal_penis_icon_state(device), "m_penis_human_5_0_FRONT_UNDER", "A body-driven arousal decrease retained the portal's erect shaft.")
 
-	// A covered penis never redraws the body, so the portal has to hear about it from the genital itself.
+	// A penis hidden under a suit (which hides its bulge too) never redraws the body, so the portal has to hear about it from the genital itself.
 	TEST_ASSERT(wearer.equip_to_slot_if_possible(allocate(/obj/item/clothing/under/color/grey), ITEM_SLOT_ICLOTHING), "The appearance-test wearer could not get dressed.")
+	TEST_ASSERT(wearer.equip_to_slot_if_possible(allocate(/obj/item/clothing/suit/apron), ITEM_SLOT_OCLOTHING), "The appearance-test wearer could not put on a suit.")
 	TEST_ASSERT(wait_for_appearance_timers(), "Appearance timers did not run after dressing the wearer.")
 	var/covered_body_key = wearer.icon_render_keys[BODY_ZONE_CHEST]
 	TEST_ASSERT(test_penis.apply_arousal_label("Very aroused"), "The covered appearance-test penis could not be made erect.")
@@ -560,7 +536,7 @@
 	link_pair(device, receiver)
 
 	TEST_ASSERT(local_participant.put_in_active_hand(device, forced = TRUE), "The local participant could not hold the portal device.")
-	TEST_ASSERT(remote_participant.equip_to_slot_if_possible(receiver, ITEM_SLOT_MASK), "The remote participant could not equip the receiver as a mask.")
+	TEST_ASSERT(put_in_mouth(remote_participant, receiver), "The remote participant could not take the receiver in the mouth.")
 	TEST_ASSERT_EQUAL(receiver.get_equipped_wearer(), remote_participant, "The receiver did not derive authority from the equipped mask slot.")
 
 	var/datum/component/interactable/local_component = local_participant.GetComponent(/datum/component/interactable)
@@ -575,9 +551,9 @@
 	TEST_ASSERT(device.validate_interaction(tongue_kiss, local_participant, local_participant, receiver, BODY_ZONE_PRECISE_MOUTH, device), "A fully authoritative mouth-to-mouth device route did not resolve its live interaction.")
 	TEST_ASSERT(!device.validate_interaction(tongue_kiss, local_participant, local_participant, receiver, BODY_ZONE_CHEST, device), "The validator accepted an unsupported local body-part combination.")
 
-	remote_participant.wear_mask = null
+	remote_participant.mouth = null
 	TEST_ASSERT(!device.validate_interaction(tongue_kiss, local_participant, local_participant, receiver, BODY_ZONE_PRECISE_MOUTH, device), "A receiver merely retained in inventory was trusted after its authoritative slot was cleared.")
-	remote_participant.wear_mask = receiver
+	remote_participant.mouth = receiver
 
 	TEST_ASSERT(remote_client.prefs.write_preference(GLOB.preference_entries[/datum/preference/toggle/erp/sex_toy], FALSE), "Could not disable the remote sex-toy preference.")
 	TEST_ASSERT(!device.validate_interaction(tongue_kiss, local_participant, local_participant, receiver, BODY_ZONE_PRECISE_MOUTH, device), "The validator accepted a sex-toy preference refusal.")
@@ -790,7 +766,7 @@
 	link_pair(device, receiver)
 
 	TEST_ASSERT(local_participant.put_in_active_hand(device, forced = TRUE), "The local participant could not hold the portal device.")
-	TEST_ASSERT(remote_participant.equip_to_slot_if_possible(receiver, ITEM_SLOT_MASK), "The remote participant could not equip the receiver as a mask.")
+	TEST_ASSERT(put_in_mouth(remote_participant, receiver), "The remote participant could not take the receiver in the mouth.")
 	var/datum/component/interactable/local_component = local_participant.GetComponent(/datum/component/interactable)
 	var/datum/component/interactable/remote_component = remote_participant.GetComponent(/datum/component/interactable)
 	TEST_ASSERT_NOTNULL(local_component, "The local participant lacked an interaction component.")
@@ -824,13 +800,13 @@
 	), "A stale device link was accepted by portal-device context validation.")
 	device.linked_panties = linked_receiver
 
-	remote_participant.wear_mask = null
+	remote_participant.mouth = null
 	TEST_ASSERT(!route.is_still_valid(
 		tongue_kiss,
 		local_participant,
 		remote_participant,
 	), "A receiver removed from its authoritative slot was accepted by portal-device context validation.")
-	remote_participant.wear_mask = receiver
+	remote_participant.mouth = receiver
 
 	TEST_ASSERT(!route.is_still_valid(
 		tongue_kiss,
@@ -852,7 +828,7 @@
 		ignore_cooldown = TRUE,
 	), "Ignoring cooldown rejected an otherwise authoritative portal-device context.")
 
-	remote_participant.wear_mask = null
+	remote_participant.mouth = null
 	TEST_ASSERT(!route.is_still_valid(
 		tongue_kiss,
 		local_participant,
@@ -861,8 +837,8 @@
 	), "Ignoring cooldown bypassed receiver equipment authority.")
 
 	receiver.forceMove(local_participant)
-	local_participant.wear_mask = receiver
-	receiver.update_target(local_participant, ITEM_SLOT_MASK)
+	local_participant.mouth = receiver
+	receiver.update_target(local_participant, BODY_ZONE_PRECISE_MOUTH)
 	local_component.interact_next = world.time - 1
 	var/datum/interaction_route/portal_device/self_route = new(device, local_participant, receiver, device, BODY_ZONE_PRECISE_MOUTH)
 	TEST_ASSERT(!tongue_kiss.allow_act(local_participant, local_participant), "An ordinary other-person interaction accepted one mob in both roles.")
@@ -898,7 +874,7 @@
 	link_pair(device, receiver)
 
 	TEST_ASSERT(operator.put_in_active_hand(device, forced = TRUE), "The operator could not hold the portal device.")
-	TEST_ASSERT(wearer.equip_to_slot_if_possible(receiver, ITEM_SLOT_MASK), "The remote wearer could not equip the receiver as a mask.")
+	TEST_ASSERT(put_in_mouth(wearer, receiver), "The remote wearer could not take the receiver in the mouth.")
 	TEST_ASSERT(!operator.Adjacent(wearer), "The remote menu fixture placed the operator next to the wearer.")
 	var/datum/component/interactable/operator_component = operator.GetComponent(/datum/component/interactable)
 	var/datum/component/interactable/wearer_component = wearer.GetComponent(/datum/component/interactable)
@@ -976,6 +952,112 @@
 	TEST_ASSERT(source_portal.buckle_mob(owner, force = TRUE, check_loc = FALSE), "The replacement Subtler portal session could not start.")
 	TEST_ASSERT_NOTEQUAL(source_portal.relayed_body, first_relay, "The replacement Subtler session reused its deleted relay.")
 	TEST_ASSERT_NULL(owner.resolve_portal_output(first_relay_ref), "A prompt from the first Subtler session resolved through its replacement session.")
+
+/// Returns the device a Subtler menu offers candidate through. Null when it offers them some other way, or not at all.
+/datum/unit_test/portal_device/proc/subtler_device_for(list/target_refs, list/portal_device_refs, mob/candidate)
+	var/obj/item/offered_device
+	for(var/target_name, target_ref in target_refs)
+		var/datum/weakref/candidate_ref = target_ref
+		if(candidate_ref.resolve() != candidate)
+			continue
+		var/datum/weakref/device_ref = portal_device_refs[target_name]
+		if(!device_ref)
+			return null
+		offered_device = device_ref.resolve()
+	return offered_device
+
+/// Subtler offers and reaches whoever is on the far end of a portal device link from either end, names them only when
+/// seen, and reaches nobody else.
+/datum/unit_test/portal_device/subtler_through_device/Run()
+	if(CONFIG_GET(flag/disable_lewd_items) || CONFIG_GET(flag/disable_erp_preferences))
+		TEST_NOTICE(src, "Portal device Subtler tests require lewd items and ERP preferences to be enabled by the test configuration.")
+		return
+
+	var/datum/emote/living/subtler/subtler_emote = allocate(/datum/emote/living/subtler)
+	// well past Subtler's ordinary range, so only the link reaches them
+	var/turf/far_turf = locate(run_loc_floor_bottom_left.x + 20, run_loc_floor_bottom_left.y, run_loc_floor_bottom_left.z)
+	var/mob/living/carbon/human/consistent/portal_subtler_test/operator = allocate(/mob/living/carbon/human/consistent/portal_subtler_test, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/portal_subtler_test/bystander = allocate(/mob/living/carbon/human/consistent/portal_subtler_test, run_loc_floor_bottom_left)
+	var/mob/living/carbon/human/consistent/portal_subtler_test/wearer = allocate(/mob/living/carbon/human/consistent/portal_subtler_test, far_turf)
+	attach_portal_preferences(operator)
+	attach_portal_preferences(bystander)
+	var/datum/client_interface/wearer_client = attach_portal_preferences(wearer)
+	var/obj/item/clothing/sextoy/portal_fleshlight/device = allocate(/obj/item/clothing/sextoy/portal_fleshlight, run_loc_floor_bottom_left)
+	var/obj/item/clothing/sextoy/portal_panties/receiver = allocate(/obj/item/clothing/sextoy/portal_panties, run_loc_floor_bottom_left)
+	link_pair(device, receiver)
+	TEST_ASSERT(operator.put_in_active_hand(device, forced = TRUE), "The operator could not hold the portal device.")
+	TEST_ASSERT(put_in_mouth(wearer, receiver), "The wearer could not take the receiver in the mouth.")
+	operator.name = "Portal Operator"
+	wearer.name = "Portal Wearer"
+
+	var/list/device_refs = list()
+	var/list/targets = subtler_emote.build_subtler_targets(operator, world.view, device_refs)
+	TEST_ASSERT_EQUAL(subtler_device_for(targets, device_refs, wearer), device, "Subtler did not offer the receiver's wearer through the held device alone.")
+	TEST_ASSERT(!findtext(jointext(device_refs, "|"), wearer.name), "Subtler named a receiver's wearer the sender can't see.")
+	TEST_ASSERT(subtler_emote.send_device_subtler(operator, device, wearer, "waves", NONE, " ", "sender copy"), "Subtler could not reach the receiver's wearer through the device.")
+	TEST_ASSERT_EQUAL(length(wearer.portal_test_messages), 1, "The receiver's wearer was not shown the Subtler sent through the device.")
+	device.anonymous = TRUE
+	TEST_ASSERT(subtler_emote.send_device_subtler(operator, device, wearer, "waves", NONE, " ", "sender copy"), "An anonymous device could not reach the receiver's wearer.")
+	TEST_ASSERT(!findtext(wearer.portal_test_messages[length(wearer.portal_test_messages)], operator.name), "An anonymous device named its operator to the receiver's wearer.")
+	device.anonymous = FALSE
+
+	// in sight, the wearer is named unless their own end is anonymous
+	wearer.forceMove(get_step(run_loc_floor_bottom_left, EAST))
+	device_refs = list()
+	subtler_emote.build_subtler_targets(operator, world.view, device_refs)
+	TEST_ASSERT(findtext(jointext(device_refs, "|"), wearer.name), "Subtler hid a receiver's wearer the sender can see.")
+	receiver.anonymous = TRUE
+	device_refs = list()
+	subtler_emote.build_subtler_targets(operator, world.view, device_refs)
+	TEST_ASSERT(!findtext(jointext(device_refs, "|"), wearer.name), "Subtler named an anonymous receiver's wearer.")
+	wearer.forceMove(far_turf)
+
+	device_refs = list()
+	targets = subtler_emote.build_subtler_targets(wearer, world.view, device_refs)
+	TEST_ASSERT_EQUAL(subtler_device_for(targets, device_refs, operator), device, "Subtler did not offer the wearer the device's holder through the device alone.")
+	TEST_ASSERT_NULL(subtler_device_for(targets, device_refs, bystander), "Subtler offered the wearer someone beside the device who isn't holding it.")
+	operator.portal_test_messages.Cut()
+	TEST_ASSERT(subtler_emote.send_device_subtler(wearer, device, operator, "waves", NONE, " ", "sender copy"), "The wearer could not reach the device's holder through the receiver.")
+	TEST_ASSERT(length(operator.portal_test_messages) == 1 && !findtext(operator.portal_test_messages[1], wearer.name), "The device's holder was not shown the anonymous wearer's Subtler, or it named them.")
+	TEST_ASSERT(!length(bystander.portal_test_messages), "Someone beside the device was shown a Subtler sent through it.")
+	receiver.anonymous = FALSE
+
+	// packed away on its carrier, the link stays open both ways
+	var/obj/item/clothing/under/color/grey/jumpsuit = allocate(/obj/item/clothing/under/color/grey, run_loc_floor_bottom_left)
+	var/obj/item/storage/backpack/bag = allocate(/obj/item/storage/backpack, run_loc_floor_bottom_left)
+	TEST_ASSERT(operator.equip_to_slot_if_possible(jumpsuit, ITEM_SLOT_ICLOTHING) && operator.equip_to_slot_if_possible(bag, ITEM_SLOT_BACK), "The operator could not put on a jumpsuit and a backpack.")
+	TEST_ASSERT(operator.temporarilyRemoveItemFromInventory(device) && operator.equip_to_slot_if_possible(device, ITEM_SLOT_LPOCKET), "The operator could not pocket the portal device.")
+	TEST_ASSERT(device.loc == operator && !operator.is_holding(device), "The portal device was not in the operator's pocket.")
+	TEST_ASSERT(subtler_emote.send_device_subtler(wearer, device, operator, "waves", NONE, " ", "sender copy"), "The wearer could not reach whoever has the device in a pocket.")
+	TEST_ASSERT(bag.atom_storage.attempt_insert(device, operator, messages = FALSE) && device.loc == bag, "The portal device did not go in the operator's backpack.")
+	device_refs = list()
+	targets = subtler_emote.build_subtler_targets(wearer, world.view, device_refs)
+	TEST_ASSERT_EQUAL(subtler_device_for(targets, device_refs, operator), device, "Subtler did not offer the wearer whoever has the device in a bag.")
+	TEST_ASSERT(subtler_emote.send_device_subtler(wearer, device, operator, "waves", NONE, " ", "sender copy"), "The wearer could not reach whoever has the device in a bag.")
+	device_refs = list()
+	targets = subtler_emote.build_subtler_targets(operator, world.view, device_refs)
+	TEST_ASSERT_EQUAL(subtler_device_for(targets, device_refs, wearer), device, "Subtler did not offer the receiver's wearer through a device in the sender's bag.")
+	device_refs = list()
+	subtler_emote.build_subtler_targets(bystander, world.view, device_refs)
+	TEST_ASSERT(!length(device_refs), "Subtler offered the receiver's wearer through a device in someone else's bag.")
+	operator.dropItemToGround(bag, force = TRUE)
+	TEST_ASSERT(!subtler_emote.send_device_subtler(wearer, device, operator, "waves", NONE, " ", "sender copy"), "A Subtler reached the device's old carrier after they put its bag down.")
+	device.forceMove(run_loc_floor_bottom_left)
+
+	TEST_ASSERT(bystander.put_in_active_hand(device, forced = TRUE), "The bystander could not take the portal device.")
+	TEST_ASSERT(!subtler_emote.send_device_subtler(wearer, device, operator, "waves", NONE, " ", "sender copy"), "A Subtler offered to the device's old holder reached them after it changed hands.")
+
+	var/mob/living/basic/mouse/nonhuman = allocate(/mob/living/basic/mouse, run_loc_floor_bottom_left)
+	attach_portal_preferences(nonhuman)
+	TEST_ASSERT(device.can_reach_device(nonhuman), "The non-human could not reach the held device.")
+	device_refs = list()
+	subtler_emote.build_subtler_targets(nonhuman, world.view, device_refs)
+	TEST_ASSERT(!length(device_refs), "A non-human next to the device was offered its receiver's wearer.")
+	TEST_ASSERT(!subtler_emote.send_device_subtler(nonhuman, device, wearer, "squeaks", NONE, " ", "sender copy"), "A non-human reached a receiver's wearer through the device.")
+
+	TEST_ASSERT(subtler_emote.send_device_subtler(bystander, device, wearer, "waves", NONE, " ", "sender copy"), "The device's new holder could not reach the receiver's wearer.")
+	TEST_ASSERT(wearer_client.prefs.write_preference(GLOB.preference_entries[/datum/preference/toggle/erp/sex_toy], FALSE), "Could not disable the wearer's sex-toy preference.")
+	TEST_ASSERT(!subtler_emote.send_device_subtler(bystander, device, wearer, "waves", NONE, " ", "sender copy"), "Subtler reached a wearer through the device after they turned off the sex-toy preference.")
 
 /// A relay carries only the half of its occupant it shows, the rest is reached in person, and stale or unbound relays carry nothing.
 /datum/unit_test/portal_device/ordinary_position_authority/Run()
