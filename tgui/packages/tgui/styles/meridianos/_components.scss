@@ -126,6 +126,12 @@
     box-shadow: var(--console-control-depth);
   }
 
+  // A skin's selected-control glow paints a corner with it (_glowstick.scss).
+  // A round control takes the glow and keeps its shape.
+  .Button--circular {
+    --glowstick-control-radius: var(--border-radius-circular);
+  }
+
   // Subtract the 1px frame from padding to preserve label width.
   // Icon buttons retain their asymmetric padding.
   .Button:not(.Button--hasIcon):not(.Button--compact) {
@@ -863,5 +869,17 @@
   // play and other buttons beside it. Stock tgui draws them 22px high.
   :is(.Dropdown__control, .Dropdown__input) {
     min-height: 24px;
+  }
+}
+
+// An icon alone is as tall as its 1.333em cell is wide, in the console skins
+// and Classic alike, so a larger one, like the character tab's 22px toolbar,
+// grows a square box instead of touching the edges of the text line's.
+.theme-console,
+.theme-meridian_classic {
+  .Button--empty.Button--hasIcon:not(.Button--compact)
+    > .Button__content
+    > .Button--icon {
+    padding: calc(0.333em / 2) 0;
   }
 }

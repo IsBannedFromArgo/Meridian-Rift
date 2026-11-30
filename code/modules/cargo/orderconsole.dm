@@ -81,16 +81,18 @@
 		ui = new(user, src, interface_type, name)
 		ui.open()
 
-/obj/machinery/computer/cargo/ui_data()
+/obj/machinery/computer/cargo/ui_data(mob/user)
 	var/list/data = list()
 	data["department"] = "Cargo" // Hardcoded here, for customization in budgetordering.dm AKA NT IRN
 	data["location"] = SSshuttle.supply.getStatusText()
 	var/datum/bank_account/bank = SSeconomy.get_dep_account(cargo_account)
-	if(bank)
-		data["points"] = bank.account_balance
+	var/datum/bank_account/buyer = astype(user, /mob/living)?.get_bank_account()
+	data["points"] = bank?.account_balance
 	data["grocery"] = SSshuttle.chef_groceries.len
 	data["away"] = SSshuttle.supply.getDockedId() == docking_away
 	data["self_paid"] = self_paid
+	data["goody_order_cost_modifier"] = buyer?.goody_order_cost_modifier || 1.0
+	data["private_order_cost_modifier"] = buyer?.private_order_cost_modifier || 1.0
 	data["docked"] = SSshuttle.supply.mode == SHUTTLE_IDLE
 	data["loan"] = !!SSshuttle.shuttle_loan
 	data["loan_dispatched"] = SSshuttle.shuttle_loan && SSshuttle.shuttle_loan.dispatched
@@ -314,7 +316,7 @@
 				say("ERROR: User lacks the requisite access for this purchase request.")
 				return
 
-	if(((pack.order_flags & ORDER_GOODY) && (!(pack.order_flags & ORDER_DEPARTMENTAL_GOODY) || uses_cargo_budget)) && (!self_paid || !requestonly))
+	if(((pack.order_flags & ORDER_GOODY) && (!(pack.order_flags & ORDER_DEPARTMENTAL_GOODY) || uses_cargo_budget)) && !self_paid)
 		playsound(src, 'sound/machines/buzz/buzz-sigh.ogg', 50, FALSE)
 		say("ERROR: Small crates may only be purchased by private accounts.")
 		return
