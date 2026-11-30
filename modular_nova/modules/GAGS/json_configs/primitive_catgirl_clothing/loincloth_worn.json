@@ -6,13 +6,5 @@
 			"blend_mode": "overlay",
 			"color_ids": [1]
 		}
-	],
-	"loincloth_alt": [
-		{
-			"type": "icon_state",
-			"icon_state": "loincloth_alt",
-			"blend_mode": "overlay",
-			"color_ids": [1]
-		}
 	]
 }
